@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="ar">
+<head>
+<meta charset="UTF-8">
+<title>شجرة العشيرة الاحترافية</title>
+
+<script src="https://d3js.org/d3.v7.min.js"></script>
+
+<style>
+body {
+    margin: 0;
+    font-family: "Cairo", Arial;
+    direction: rtl;
+    background: linear-gradient(#e8f5e9, #c8e6c9);
+    text-align: center;
+}
+
+h2 {
+    margin: 10px;
+}
+
+.controls {
+    background: white;
+    padding: 10px;
+    box-shadow: 0 2px 10px rgba(0,0,0,0.2);
+    display: inline-block;
+    border-radius: 10px;
+}
+
+select, input, button {
+    padding: 8px;
+    margin: 5px;
+    border-radius: 6px;
+    border: 1px solid #ccc;
+}
+
+button {
+    background: #4CAF50;
+    color: white;
+    cursor: pointer;
+    border: none;
+}
+
+button:hover {
+    background: #388E3C;
+}
+
+svg {
+    margin-top: 10px;
+}
+
+/* الأغصان */
+.link {
+    fill: none;
+    stroke: #5D4037;
+    stroke-width: 4;
+}
+
+/* الورقة */
+.leaf {
+    fill: #43A047;
+    stroke: #1B5E20;
+    stroke-width: 2;
+}
+
+/* النص */
+.node text {
+    fill: white;
+    font-size: 11px;
+    pointer-events: none;
+}
+</style>
+</head>
+
+<body>
+
+<h2>🌳 شجرة العشيرة</h2>
+
+<div class="controls" id="controls">
+    <select id="parentSelect"></select>
+    <input id="childName" placeholder="اسم الابن">
+    <button onclick="addChild()">إضافة</button>
+    <button onclick="deleteNode()">حذف</button>
+    <button onclick="generateLink()">مشاركة</button>
+</div>
+
+<svg width="1200" height="650"></svg>
+
+<script>
+// البيانات
+let data = {
+    name: "الأصل",
+    children: []
+};
+
+// وضع القراءة فقط من الرابط
+const params = new URLSearchParams(window.location.search);
+if (params.get("data")) {
+    data = JSON.parse(atob(params.get("data")));
+    document.getElementById("controls").style.display = "none";
+}
+
+// تحديث القائمة
+function updateDropdown() {
+    let select = document.getElementById("parentSelect");
+    select.innerHTML = "";
+
+    function traverse(node) {
+        let option = document.createElement("option");
+        option.value = node.name;
+        option.textContent = node.name;
+        select.appendChild(option);
+
+        if (node.children) node.children.forEach(traverse);
+    }
+
+    traverse(data);
+}
+
+// البحث
+function findNode(node, name) {
+    if (node.name === name) return node;
+    if (node.children) {
+        for (let child of node.children) {
+            let found = findNode(child, name);
+            if (found) return found;
+        }
+    }
+    return null;
+}
+
+// البحث عن الأب للحذف
+function findParent(node, name) {
+    if (!node.children) return null;
+
+    for (let child of node.children) {
+        if (child.name === name) return node;
+        let found = findParent(child, name);
+        if (found) return found;
+    }
+    return null;
+}
+
+// إضافة
+function addChild() {
+    let parentName = document.getElementById("parentSelect").value;
+    let childName = document.getElementById("childName").value;
+
+    if (!childName) return alert("اكتب الاسم");
+
+    let parent = findNode(data, parentName);
+
+    if (!parent.children) parent.children = [];
+    parent.children.push({ name: childName });
+
+    document.getElementById("childName").value = "";
+
+    updateDropdown();
+    drawTree();
+}
+
+// حذف
+function deleteNode() {
+    let name = document.getElementById("parentSelect").value;
+
+    if (name === "الأصل") {
+        alert("لا يمكن حذف الأصل");
+        return;
+    }
+
+    let parent = findParent(data, name);
+
+    if (parent) {
+        parent.children = parent.children.filter(c => c.name !== name);
+    }
+
+    updateDropdown();
+    drawTree();
+}
+
+// مشاركة
+function generateLink() {
+    let encoded = btoa(JSON.stringify(data));
+    let url = window.location.origin + window.location.pathname + "?data=" + encoded;
+
+    prompt("انسخ الرابط:", url);
+}
+
+// رسم الشجرة
+function drawTree() {
+    const svg = d3.select("svg");
+    svg.selectAll("*").remove();
+
+    const root = d3.hierarchy(data);
+
+    const treeLayout = d3.tree()
+        .size([1100, 550])
+        .separation((a, b) => (a.parent == b.parent ? 1.2 : 1.6));
+
+    treeLayout(root);
+
+    // الأغصان (منحنية)
+    const link = d3.linkVertical()
+        .x(d => d.x + 50)
+        .y(d => d.y + 50);
+
+    svg.selectAll(".link")
+        .data(root.links())
+        .enter()
+        .append("path")
+        .attr("class", "link")
+        .attr("d", link);
+
+    // العقد
+    const nodes = svg.selectAll(".node")
+        .data(root.descendants())
+        .enter()
+        .append("g")
+        .attr("transform", d => `translate(${d.x + 50},${d.y + 50})`);
+
+    // أوراق
+    nodes.append("ellipse")
+        .attr("class", "leaf")
+        .attr("rx", 32)
+        .attr("ry", 18);
+
+    // النص
+    nodes.append("text")
+        .text(d => d.data.name)
+        .attr("text-anchor", "middle")
+        .attr("dy", 4);
+}
+
+// تشغيل
+updateDropdown();
+drawTree();
+</script>
+
+</body>
+</html>
